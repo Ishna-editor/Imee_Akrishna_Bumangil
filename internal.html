@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Imee's Cosmic Game</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<!-- START OVERLAY -->
+<div id="start-overlay">
+  <button id="start-game-btn">Click me</button>
+</div>
+
+<style>
+/* overlay */
+#start-overlay{
+  position:fixed;
+  inset:0;
+  background:#02051a;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  z-index:9999;
+}
+
+#start-game-btn{
+  padding:16px 36px;
+  font-size:20px;
+  border:none;
+  border-radius:30px;
+  cursor:pointer;
+  background:linear-gradient(45deg,#8a2be2,#00bfff);
+  color:white;
+  font-weight:700;
+}
+
+/* hide game initially */
+#ui,
+#c{
+  display:none;
+}
+</style>
+
+<style>
+html,body{margin:0;padding:0;overflow:hidden;background:#02051a;font-family:sans-serif}
+#ui{position:fixed;top:10px;left:10px;color:#fff;z-index:10}
+#btn{padding:10px 14px;border-radius:12px;border:none;background:#7cf;color:#012;font-weight:700}
+canvas{display:block}
+</style>
+</head>
+<body>
+<div id="ui">
+
+</div>
+<canvas id="c"></canvas>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d');
+let W,H;function R(){W=c.width=innerWidth;H=c.height=innerHeight}R();
+addEventListener('resize',R);
+
+let play=false, y=H/2, v=0, g=0.25, lift=-5;
+let score=0, lives=3;
+let rocks=[], coins=[];
+let damageFlash=0;
+let lostTextTimer=0;
+
+/* ===== SHIP ===== */
+function ship(px,py){
+  x.save();x.translate(px,py);
+  x.fillStyle='#e9edf2';x.strokeStyle='#4b4f57';x.lineWidth=3;
+  x.beginPath();
+  x.moveTo(-28,-14);
+  x.quadraticCurveTo(10,-20,36,0);
+  x.quadraticCurveTo(10,20,-28,14);
+  x.closePath();x.fill();x.stroke();
+
+  x.fillStyle='#7b5a46';
+  x.beginPath();x.moveTo(36,0);x.lineTo(46,4);x.lineTo(46,-4);x.closePath();x.fill();
+
+  x.fillStyle='#9be7ff';
+  x.beginPath();x.roundRect(-4,-12,22,24,10);x.fill();
+
+  x.beginPath();x.moveTo(2,-12);x.lineTo(8,-22);x.lineTo(14,-12);x.fill();
+  x.beginPath();x.moveTo(10,-12);x.lineTo(16,-22);x.lineTo(22,-12);x.fill();
+
+  x.fillStyle='#dfe4ea';
+  x.beginPath();x.moveTo(-18,-8);x.lineTo(-40,-20);x.lineTo(-36,-6);x.closePath();x.fill();x.stroke();
+  x.beginPath();x.moveTo(-18,8);x.lineTo(-40,20);x.lineTo(-36,6);x.closePath();x.fill();x.stroke();
+
+  x.fillStyle='orange';
+  x.beginPath();x.moveTo(-28,0);x.lineTo(-46,-6);x.lineTo(-46,6);x.closePath();x.fill();
+  x.restore();
+}
+
+/* ===== ASTEROIDS ===== */
+function asteroid(a){
+  x.save();x.translate(a.x,a.y);
+  const g=x.createRadialGradient(0,0,a.r*0.2,0,0,a.r);
+  g.addColorStop(0,'#8b7a66');
+  g.addColorStop(1,'#4a3a2a');
+  x.fillStyle=g;x.strokeStyle='#2a2018';x.lineWidth=3;
+
+  x.beginPath();
+  a.points.forEach((p,i)=>{
+    const px=Math.cos(p.a)*p.r;
+    const py=Math.sin(p.a)*p.r;
+    i?x.lineTo(px,py):x.moveTo(px,py);
+  });
+  x.closePath();x.fill();x.stroke();
+  x.restore();
+}
+
+/* ===== COINS ===== */
+function coin(o){
+  x.save();x.translate(o.x,o.y);
+  const g=x.createRadialGradient(0,0,4,0,0,o.r);
+  g.addColorStop(0,'#fffbd1');
+  g.addColorStop(0.4,'#ffd700');
+  g.addColorStop(1,'#b8860b');
+  x.fillStyle=g;
+  x.beginPath();x.arc(0,0,o.r,0,Math.PI*2);x.fill();
+  x.strokeStyle='#ffec8b';x.lineWidth=3;x.stroke();
+  x.restore();
+}
+
+/* ===== GAME LOOP ===== */
+function step(){
+  x.clearRect(0,0,W,H);
+
+  if(play){v+=g;y+=v}
+  ship(120,y);
+
+  rocks.forEach(a=>{a.x-=a.s;asteroid(a)});
+  coins.forEach(o=>{o.x-=2;coin(o)});
+
+  rocks=rocks.filter(a=>a.x>-150);
+  coins=coins.filter(o=>o.x>-50);
+
+  if(Math.random()<0.02){
+    const r=40+Math.random()*40;
+    const pts=[];
+    const sides=10+Math.floor(Math.random()*6);
+    for(let i=0;i<sides;i++){
+      pts.push({a:i*2*Math.PI/sides,r:r*(0.7+Math.random()*0.4)});
+    }
+    rocks.push({x:W+80,y:Math.random()*H,r,points:pts,s:2+Math.random()*1.5});
+  }
+
+  if(Math.random()<0.015)
+    coins.push({x:W+40,y:Math.random()*H,r:16});
+
+  // collisions
+  rocks.forEach(a=>{
+    if(Math.hypot(a.x-120,a.y-y)<a.r+20){
+      lives--;
+      damageFlash=12;
+      lostTextTimer=30;
+      a.x=-999;
+    }
+  });
+
+  coins.forEach(o=>{
+    if(Math.hypot(o.x-120,o.y-y)<o.r+16){
+      score+=10;
+      o.x=-999;
+    }
+  });
+
+  if(y<0||y>H){
+    lives--;
+    damageFlash=12;
+    lostTextTimer=30;
+    y=H/2;v=0;
+  }
+
+  // HUD
+  x.fillStyle='#fff';
+  x.font='20px Arial';
+  x.fillText(`Score: ${score}`,20,30);
+  x.fillText(`Lives: ${'❤'.repeat(lives)}`,20,60);
+
+  // heart lost indicator
+  if(lostTextTimer>0){
+    x.fillStyle='red';
+    x.font='bold 26px Arial';
+    x.fillText('-1 ❤',140,y-20);
+    lostTextTimer--;
+  }
+
+  // red flash
+  if(damageFlash>0){
+    x.fillStyle='rgba(255,0,0,0.2)';
+    x.fillRect(0,0,W,H);
+    damageFlash--;
+  }
+
+  // GAME OVER screen
+  if(lives<=0){
+    play=false;
+    x.fillStyle='rgba(0,0,0,0.6)';
+    x.fillRect(0,0,W,H);
+    x.fillStyle='#fff';
+    x.font='bold 64px Arial';
+    x.textAlign='center';
+    x.fillText('GAME OVER',W/2,H/2);
+    x.font='24px Arial';
+    x.fillText('Tap to Restart',W/2,H/2+50);
+    x.textAlign='left';
+  }
+
+  requestAnimationFrame(step);
+}
+step();
+
+addEventListener('pointerdown',()=>{
+  if(!play && lives<=0){
+    lives=3;score=0;y=H/2;v=0;
+  }
+  play=true;
+  v=lift;
+});
+document.getElementById('btn').onclick=()=>play=true;
+</script>
+<script>
+document.getElementById('start-game-btn').onclick = () => {
+  document.getElementById('start-overlay').style.display = 'none';
+  document.getElementById('ui').style.display = 'block';
+  document.getElementById('c').style.display = 'block';
+};
+</script>
+
+</body>
+</html>
+startBtn.onclick = startGame;
+homeBtn.onclick = goHome;
+</script>
